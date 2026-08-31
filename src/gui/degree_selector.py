@@ -116,6 +116,7 @@ class DegreeSelectorMixin:
         degree_id = self.get_selected_degree_id()
         if not degree_id:
             return
+        self.update_campus_options()
         self.on_semester_selected()
     
     def load_degrees_async(self):

@@ -37,15 +37,29 @@ class CourseSelectorMixin:
             return "Taguspark"
         return ""
 
-    def _course_matches_degree_campus(self, course, implied_campus: str) -> bool:
-        if not implied_campus:
+    def _get_selected_campus_filter(self) -> str:
+        if hasattr(self, "campus_combo"):
+            return self.campus_combo.get() or "All"
+        return "All"
+
+    def update_campus_options(self):
+        if not hasattr(self, "campus_combo"):
+            return
+        values = ["All", "Alameda", "Taguspark"]
+        self.campus_combo.configure(values=values)
+        self.campus_combo.set(self._degree_implied_campus() or "All")
+
+    def _course_matches_campus_filter(self, course, campus_filter: str) -> bool:
+        if not campus_filter or campus_filter == "All":
             return True
         campuses = set()
         for name in course.get("campus") or []:
             normalized = self._normalize_campus_name(name)
             if normalized:
                 campuses.add(normalized)
-        return implied_campus in campuses
+        if not campuses:
+            return True
+        return campus_filter in campuses
 
     def _set_courses_loading(self, is_loading: bool):
         if not hasattr(self, "courses_loading_frame"):
@@ -155,7 +169,7 @@ class CourseSelectorMixin:
         semester = self.semester_combo.get()
         period_filter = self._get_selected_period()
         saved_selected = getattr(self, "saved_selected_course_ids", set())
-        implied_campus = self._degree_implied_campus()
+        campus_filter = self._get_selected_campus_filter()
         
         if not courses:
             self.log("No courses found for this degree and semester", "WARNING")
@@ -194,7 +208,7 @@ class CourseSelectorMixin:
             if not self.course_matches_period(course, period_filter, allow_missing=False):
                 continue
 
-            if not self._course_matches_degree_campus(course, implied_campus):
+            if not self._course_matches_campus_filter(course, campus_filter):
                 continue
 
             
@@ -212,7 +226,7 @@ class CourseSelectorMixin:
                     continue
                 if not self.course_matches_period(course, period_filter, allow_missing=True):
                     continue
-                if not self._course_matches_degree_campus(course, implied_campus):
+                if not self._course_matches_campus_filter(course, campus_filter):
                     continue
                 self.available_courses.append(course)
                 self.render_course_checkbox(course)
@@ -232,9 +246,9 @@ class CourseSelectorMixin:
         semester = self._get_selected_semester()
         period_filter = self._get_selected_period()
         saved_selected = getattr(self, "saved_selected_course_ids", set())
-        implied_campus = self._degree_implied_campus()
+        campus_filter = self._get_selected_campus_filter()
 
-        filtered = [c for c in self.all_degree_courses if self.course_matches_semester(c, semester) and self.course_matches_period(c, period_filter, allow_missing=False) and self._course_matches_degree_campus(c, implied_campus)]
+        filtered = [c for c in self.all_degree_courses if self.course_matches_semester(c, semester) and self.course_matches_period(c, period_filter, allow_missing=False) and self._course_matches_campus_filter(c, campus_filter)]
         filtered = sorted(
             filtered,
             key=lambda c: not (str(c.get("id") or c.get("code") or c.get("name")) in current_selected or str(c.get("id") or c.get("code") or c.get("name")) in saved_selected)
@@ -249,7 +263,7 @@ class CourseSelectorMixin:
         if period_filter and len(self.available_courses) == 0:
             self.clear_course_widgets()
             self.available_courses = []
-            filtered = [c for c in self.all_degree_courses if self.course_matches_semester(c, semester) and self.course_matches_period(c, period_filter, allow_missing=True) and self._course_matches_degree_campus(c, implied_campus)]
+            filtered = [c for c in self.all_degree_courses if self.course_matches_semester(c, semester) and self.course_matches_period(c, period_filter, allow_missing=True) and self._course_matches_campus_filter(c, campus_filter)]
             filtered = sorted(
                 filtered,
                 key=lambda c: not (str(c.get("id") or c.get("code") or c.get("name")) in current_selected or str(c.get("id") or c.get("code") or c.get("name")) in saved_selected)
@@ -272,7 +286,7 @@ class CourseSelectorMixin:
         semester = self._get_selected_semester()
         period_filter = self._get_selected_period()
         saved_selected = getattr(self, "saved_selected_course_ids", set())
-        implied_campus = self._degree_implied_campus()
+        campus_filter = self._get_selected_campus_filter()
 
         filtered = []
         
@@ -287,7 +301,7 @@ class CourseSelectorMixin:
             if not self.course_matches_period(course, period_filter, allow_missing=False):
                 continue
 
-            if not self._course_matches_degree_campus(course, implied_campus):
+            if not self._course_matches_campus_filter(course, campus_filter):
                 continue
 
 
@@ -315,7 +329,7 @@ class CourseSelectorMixin:
                     continue
                 if not self.course_matches_period(course, period_filter, allow_missing=True):
                     continue
-                if not self._course_matches_degree_campus(course, implied_campus):
+                if not self._course_matches_campus_filter(course, campus_filter):
                     continue
                 if not query or query in name or query in code:
                     filtered.append(course)
@@ -447,7 +461,13 @@ class CourseSelectorMixin:
         
         shifts_count = len(course.get("shifts", []))
         code = course.get("acronym") or course.get("code") or ""
-        label = f"{code} - {course.get('name', 'Unknown')}  |  Shifts: {shifts_count}"
+        campuses = list(dict.fromkeys(
+            c for c in (self._normalize_campus_name(n) for n in course.get("campus") or []) if c
+        ))
+        label = f"{code} - {course.get('name', 'Unknown')}"
+        if campuses:
+            label += f"  |  {'/'.join(campuses)}"
+        label += f"  |  Shifts: {shifts_count}"
 
         # Card-like row container for modern dark UI
         row = tk.Frame(self.courses_container, bg=self.BG_TERTIARY, highlightthickness=0, bd=0, relief="flat")

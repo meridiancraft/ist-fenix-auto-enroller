@@ -23,8 +23,6 @@ DEFAULT_ACADEMIC_TERM = get_current_academic_term()
 BROWSER_TIMEOUT = 20
 PAGE_LOAD_TIMEOUT = 30
 
-SHIFT_TYPES = ["T", "TP", "L", "PB"]
-
 DEGREE_TYPE_ORDER = {
     "Licenciatura": 1,
     "Mestrado": 2,

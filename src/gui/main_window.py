@@ -354,6 +354,12 @@ class GUI(DegreeSelectorMixin, CourseSelectorMixin, ScheduleBuilderMixin, Enroll
         self.period_combo.pack(side="left", padx=5)
         self.period_combo.set("P1")
         self.period_combo.bind("<<ComboboxSelected>>", lambda e: self.filter_courses_display())
+
+        ttk.Label(search_frame, text="Campus:").pack(side="left", padx=(20, 0))
+        self.campus_combo = ttk.Combobox(search_frame, width=10, values=["All", "Alameda", "Taguspark"], state="readonly", style="Dark.TCombobox")
+        self.campus_combo.pack(side="left", padx=5)
+        self.campus_combo.set("All")
+        self.campus_combo.bind("<<ComboboxSelected>>", lambda e: self.filter_courses_display())
         
         ttk.Button(search_frame, text="Clear", command=self.clear_search).pack(side="left", padx=5)
         ttk.Label(search_frame, textvariable=self.selected_count_var).pack(side="right", padx=5)
