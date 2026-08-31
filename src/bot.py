@@ -27,6 +27,7 @@ class FenixBot:
         self.logged_in = False
         self.capture_dir = None
         self.on_enrollment_wait = None
+        self.on_should_cancel = None
         
     def init_driver(self, retries=5):
         import os
@@ -390,6 +391,12 @@ class FenixBot:
                 self._save_page("shift_enrollment_landing")
                 self._save_requests("shift_enrollment_landing")
 
+                # If the enrollment period has not opened yet, wait here
+                # until it does (or the user cancels) instead of failing.
+                if not self._wait_if_enrollment_closed():
+                    print("[BOT] Enrollment period did not open in time; aborting navigation")
+                    return False
+
                 # Click the Continue button to proceed to enrollment manager
                 if self._submit_continue_if_present():
                     time.sleep(2)
@@ -463,24 +470,31 @@ class FenixBot:
                 except Exception:
                     pass
 
+            def cancelled() -> bool:
+                try:
+                    return callable(self.on_should_cancel) and bool(self.on_should_cancel())
+                except Exception:
+                    return False
+
             # If start is in the future, wait until the start time
             if start_dt and datetime.now() < start_dt:
                 while datetime.now() < start_dt:
+                    if cancelled():
+                        return False
                     time.sleep(min(30, max(1, int((start_dt - datetime.now()).total_seconds()))))
 
-            # After the start time (or if start time already passed), keep checking for opening
-            if start_dt:
-                max_wait_seconds = 10 * 60
-                deadline = datetime.now() + timedelta(seconds=max_wait_seconds)
-                while datetime.now() < deadline:
-                    self.driver.refresh()
-                    time.sleep(2)
-                    if not self._is_enrollment_closed():
-                        return True
-                    time.sleep(30)
-                return False
-
-            # Closed but no parsable start time
+            # After the start time (or when no start time could be parsed),
+            # keep refreshing until the page opens
+            max_wait_seconds = 10 * 60
+            deadline = datetime.now() + timedelta(seconds=max_wait_seconds)
+            while datetime.now() < deadline:
+                if cancelled():
+                    return False
+                self.driver.refresh()
+                time.sleep(2)
+                if not self._is_enrollment_closed():
+                    return True
+                time.sleep(30)
             return False
         except Exception:
             return False
@@ -1029,10 +1043,3 @@ class FenixBot:
         """Normalize text for matching (remove accents, lowercase)"""
         return ''.join(c for c in unicodedata.normalize('NFD', text) 
                       if unicodedata.category(c) != 'Mn').lower()
-    
-    def close(self):
-        if self.driver:
-            try:
-                self.driver.quit()
-            except:
-                pass

@@ -21,6 +21,25 @@ class EnrollmentManagerMixin:
             )
         self.root.after(0, _show)
 
+    def _relogin(self) -> bool:
+        """Re-authenticate an expired session; restart the browser if needed."""
+        if self.bot.login():
+            return True
+        # The browser may have crashed or been closed: rebuild it and retry once
+        try:
+            self.bot.close()
+            self.bot.init_driver()
+        except Exception:
+            return False
+        return self.bot.login()
+
+    def _reset_login_ui(self):
+        self.is_logged_in = False
+        if self.bot:
+            self.bot.logged_in = False
+        self.login_btn.configure(state="normal", text="Login")
+        self.status_label.configure(text="● Not logged in", foreground="red")
+
     def _is_writable_path(self, path: Path) -> bool:
         try:
             if path.exists():
@@ -224,12 +243,9 @@ class EnrollmentManagerMixin:
             messagebox.showerror("Error", "Must login first before enrolling")
             return
 
-        if not self.bot.logged_in:
-            if getattr(self, "is_logged_in", False):
-                self.bot.logged_in = True
-            elif not self.bot.check_logged_in():
-                messagebox.showerror("Error", "Must login first before enrolling")
-                return
+        if not self.bot.logged_in and not getattr(self, "is_logged_in", False):
+            messagebox.showerror("Error", "Must login first before enrolling")
+            return
 
         self._enroll_cancelled = False
 
@@ -246,7 +262,27 @@ class EnrollmentManagerMixin:
         
         def enroll_thread():
             try:
-                # Browser already logged in from login() call
+                # The session may have expired since login (e.g. when the
+                # enrollment was scheduled hours ahead): verify it and
+                # re-authenticate before touching the enrollment pages.
+                if not self.bot.check_logged_in():
+                    self.root.after(0, lambda: self.log("Session expired - re-authenticating...", "WARNING"))
+                    if not self._relogin():
+                        self.root.after(0, lambda: self.log(
+                            "Re-login failed. Please login again and restart the enrollment.", "ERROR"))
+                        self.root.after(0, lambda: messagebox.showerror(
+                            "Session expired",
+                            "The Fenix session expired and automatic re-login failed.\n"
+                            "Please login again and restart the enrollment."))
+                        self.root.after(0, self._reset_login_ui)
+                        return
+                    self.root.after(0, lambda: self.log("Re-login successful", "SUCCESS"))
+
+                # Let the bot notify the UI and honour Cancel while it waits
+                # for the enrollment period to open
+                self.bot.on_enrollment_wait = self._notify_enrollment_wait
+                self.bot.on_should_cancel = lambda: self._enroll_cancelled
+
                 self.root.after(0, lambda: self.log(f"{mode_str}Navigating to enrollments..."))
                 if not self.bot.navigate_to_enrollments():
                     self.root.after(0, lambda: self.log("Failed to navigate to enrollments", "ERROR"))
@@ -256,6 +292,8 @@ class EnrollmentManagerMixin:
                 remaining = [e for e in self.enrollments]
                 total = len(remaining)
 
+                # Start the overall budget only after the enrollment page is
+                # reachable, so waiting for the period to open does not eat it
                 overall_deadline = datetime.now() + timedelta(minutes=20)
                 per_shift_window = 60
                 per_shift_interval = 10
@@ -316,10 +354,17 @@ class EnrollmentManagerMixin:
             except Exception as e:
                 self.root.after(0, lambda: self.log(f"Error: {e}", "ERROR"))
             finally:
-                self.root.after(0, lambda: self.enroll_btn.configure(state="normal"))
-                self.root.after(0, lambda: self.timed_btn.configure(state="normal"))
-                self.root.after(0, lambda: self.dry_run_btn.configure(state="normal"))
-                self.root.after(0, lambda: self.cancel_btn.configure(state="disabled"))
+                def _restore_buttons():
+                    if getattr(self, "is_logged_in", False):
+                        self.enroll_btn.configure(state="normal")
+                        self.timed_btn.configure(state="normal")
+                        self.dry_run_btn.configure(state="normal")
+                    else:
+                        self.enroll_btn.configure(state="disabled")
+                        self.timed_btn.configure(state="disabled")
+                        self.dry_run_btn.configure(state="disabled")
+                    self.cancel_btn.configure(state="disabled")
+                self.root.after(0, _restore_buttons)
         
         threading.Thread(target=enroll_thread, daemon=True).start()
 
