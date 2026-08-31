@@ -8,7 +8,7 @@ class CourseSelectorMixin:
     """Mixin for course selection functionality"""
 
     def _get_courses_cache_key(self, degree_id: str, lang: str):
-        return (str(degree_id or ""), lang)
+        return (str(degree_id or ""), lang, str(getattr(self, "academic_term", "")))
 
     def _reset_course_cache(self):
         self.all_degree_courses = []

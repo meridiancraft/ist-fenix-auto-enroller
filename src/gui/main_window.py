@@ -3,7 +3,7 @@ from tkinter import ttk
 from datetime import datetime
 
 from ..api import FenixAPI
-from ..config import DEFAULT_ACADEMIC_TERM
+from ..config import DEFAULT_ACADEMIC_TERM, get_available_academic_terms
 
 # Import all mixins
 from .degree_selector import DegreeSelectorMixin
@@ -289,6 +289,13 @@ class GUI(DegreeSelectorMixin, CourseSelectorMixin, ScheduleBuilderMixin, Enroll
         self.lang_combo.grid(row=0, column=3, padx=5, sticky="w")
         self.lang_combo.set("pt-PT")
         self.lang_combo.bind("<<ComboboxSelected>>", lambda e: self.on_semester_selected())
+
+        # Academic year selection
+        ttk.Label(select_frame, text="Year:").grid(row=0, column=4, sticky="w", padx=(20, 0))
+        self.academic_term_combo = ttk.Combobox(select_frame, width=10, values=get_available_academic_terms(), state="readonly", style="Dark.TCombobox")
+        self.academic_term_combo.grid(row=0, column=5, padx=5, sticky="w")
+        self.academic_term_combo.set(self.academic_term)
+        self.academic_term_combo.bind("<<ComboboxSelected>>", lambda e: self.on_academic_term_selected())
         
         # Degree search
         ttk.Label(select_frame, text="Degree search:").grid(row=1, column=0, sticky="w", pady=(10, 0))
@@ -555,6 +562,20 @@ class GUI(DegreeSelectorMixin, CourseSelectorMixin, ScheduleBuilderMixin, Enroll
         except Exception:
             pass
         
+    def on_academic_term_selected(self):
+        term = self.academic_term_combo.get()
+        if not term or term == self.academic_term:
+            return
+        self.academic_term = term
+        self.api.set_academic_term(term)
+        self._reset_course_cache()
+        self.course_vars = {}
+        self.clear_course_widgets()
+        self.selected_degree_id = ""
+        self.selected_degree_acronym = ""
+        self.log(f"Academic year changed to {term}; reloading degrees...")
+        self.load_degrees_async()
+
     def log(self, message: str, level: str = "INFO"):
         ts = datetime.now().strftime("%H:%M:%S")
         prefix_map = {"INFO": "INFO", "SUCCESS": "OK", "ERROR": "ERROR", "WARNING": "WARN", "DEBUG": "DEBUG"}

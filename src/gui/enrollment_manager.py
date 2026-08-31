@@ -145,6 +145,7 @@ class EnrollmentManagerMixin:
             with open(config_path, "w") as f:
                 json.dump({
                     "enrollments": self.enrollments,
+                    "academic_term": self.academic_term,
                     "degree_id": self.get_selected_degree_id(),
                     "lang": self.lang_combo.get() or "pt-PT",
                     "period": self.period_combo.get() if hasattr(self, "period_combo") else "",
@@ -163,6 +164,16 @@ class EnrollmentManagerMixin:
                 if data.get("degree_id"):
                     self._saved_degree_id = data.get("degree_id")
                     self.log(f"Loaded saved degree_id from config: {self._saved_degree_id}", "DEBUG")
+                saved_term = data.get("academic_term") or ""
+                if saved_term:
+                    self.academic_term = saved_term
+                    if hasattr(self, "academic_term_combo"):
+                        values = list(self.academic_term_combo.cget("values") or ())
+                        if saved_term not in values:
+                            values.append(saved_term)
+                            self.academic_term_combo.configure(values=tuple(values))
+                        self.academic_term_combo.set(saved_term)
+                    self.log(f"Loaded academic term from config: {saved_term}", "DEBUG")
                 if data.get("lang"):
                     self.lang_combo.set(data.get("lang"))
                 if data.get("period"):
